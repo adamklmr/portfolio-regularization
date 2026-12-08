@@ -1,0 +1,10 @@
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+pyarrow>=14      # Parquet engine for data/
+matplotlib>=3.7
+scikit-learn>=1.3   # Ledoit–Wolf
+yfinance>=0.2.40    # only needed to re-download prices
+cvxpy>=1.4          # optional: verification / long-only extension
+jupyter
+nbstripout
