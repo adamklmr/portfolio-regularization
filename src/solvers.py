@@ -2,12 +2,20 @@
 
     min_w  ½ wᵀ A w   s.t.  1ᵀw = b,     A = Σ̂ + ρI   (b = 1: fully invested budget)
 
+A is the lectures' Q (f = ½xᵀQx + cᵀx with c = 0 here); L = λ_max, μ = λ_min, κ = L/μ.
+
 Lagrangian:  L(w, λ) = ½ wᵀAw − λ(1ᵀw − b)  ->  Aw = λ1,  1ᵀw = b.
+Sign convention: our λ is lecture 4's ν (L = f − ν·h). Lectures 5–6 write L = f + v·h,
+so their multiplier is v = −λ*, and their shadow price df*/db = −v equals our λ*.
 
 - gmv_weights        : closed form w* = A⁻¹1 / (1ᵀA⁻¹1) via Cholesky (direct)
 - gmv_kkt            : the (n+1) x (n+1) KKT linear system (direct)
 - projected_gradient : gradient step + projection onto the budget hyperplane (iterative, ~κ iterations)
 - conjugate_gradient : CG on A x = 1, then w = x / 1ᵀx (iterative, ~√κ iterations)
+
+Two stopping rules are reported (issue #17):
+- residual rule (used inside the solvers, needs no w*): relative residual ≤ tol,
+- course rule (steps_to_relative, as `steps_to` in lectures 4–5): ‖w_k − w*‖ < tol·‖w*‖.
 """
 from dataclasses import dataclass, field
 
@@ -178,3 +186,15 @@ def conjugate_gradient(Sigma, rho=0.0, tol=1e-8, max_iter=10_000, w_ref=None):
 
     lam = 1.0 / x.sum()
     return IterResult(lam * x, float(lam), k, converged, residuals, errors)
+
+
+# ---------------------------------------------------------------- stopping rules
+
+def steps_to_relative(errors, w_star, tol=1e-6):
+    """Course stopping rule (lectures 4–5 `steps_to`): first k with ‖w_k − w*‖ < tol·‖w*‖.
+
+    `errors` is the list ‖w_k − w*‖ that the iterative solvers record when called with
+    w_ref = w*. Returns None if the tolerance is never reached.
+    """
+    reached = np.asarray(errors) < tol * np.linalg.norm(w_star)
+    return int(np.argmax(reached)) if reached.any() else None
