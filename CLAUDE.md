@@ -243,7 +243,7 @@ def cond_number(Sigma, rho=0.0):
 - Figures: `04_oos_vol_vs_alpha.png`, `04_in_sample_trap.png`, `04_test_period.png`, `04_weights_over_time.png`.
 - **Tests:** `tests/test_backtest.py` (16 tests: no look-ahead, drift and turnover by hand, holdings value, costs, metrics, the lecture 5 generator, sensitivity helpers). 45 tests in total.
 
-### Milestone 4 (#10, #11, #12, #23, #24, #25) is done (not yet committed)
+### Milestone 4 (#10, #11, #12, #23, #24, #25) is done (merged to main: 9078793, dc8aba4, e7185e5)
 
 - **`src/constrained.py`** (lecture 6–7 convention L = f + v(1ᵀw − 1) − Σuᵢwᵢ, so v = −λ*; works internally with A/s, s = tr(A)/n):
   - `kkt_check` (#25): lecture 6 procedure; reproduces the lecture 6 exercise (only candidate (e) optimal, v = 4/3, u₁ = 1/3).
@@ -263,6 +263,16 @@ def cond_number(Sigma, rho=0.0):
 - **Notebook 04, BTC (#10, section 7):** `load_returns(include_btc=True)` (cached as `data/returns_..._btc.parquet`, 2994 × 46), median scale, T = 60. BTC vol 65%, mean correlation 0.11. α* = 0.22 again. Test: ridge 12.22% → 12.25% vol (return 6.6% → 7.4%, Sharpe 0.59 → 0.64), LW 12.04% → 12.03%, sample GMV 22.5% → 23.2%. BTC weight mean ≈ 2% (test period 0.7%), ridge short 21% of rebalances, sample GMV −10%…+18% (short 36%). Figure `04_btc.png`.
 - **Tests:** `tests/test_constrained.py` and `tests/test_spectrum.py` (new) + long-only and solver-hook tests in `tests/test_backtest.py`; 105 in total.
 
+### Milestone 5 (#13, #14, #15, #26): deliverables (branch `feature/GH-15-final-deliverables`, not yet committed)
+
+- **The user builds the slide deck (pptx) alone.** Claude supplies the material only.
+- **`notebooks/00_main.ipynb`:** the hand-in notebook (the assignment asks for "one notebook or script"; 01–05 are the appendices). Sections: problem and data (κ by T, Marchenko–Pastur), model (KKT, multiplier checks), methods (sweep of PGD / heavy ball / CG against κ), sensitivity (bootstrap B = 100), out-of-sample at T = 60 (α* = 0.215, in-sample trap figure, test table with long-only), long-only barrier and KKT, course links table (#26), conclusions and limitations, AI usage statement. It runs in about 4 s and its numbers match 01–05 (long-only at T = 60 has test vol 12.0%, return 8.6%, Sharpe 0.75).
+- **Course-link notes (#26)** in 02 (Section 2: lecture 7 §3 penalty, lecture 4 §3 ridge regression, lecture 2 §3 one-step Newton; Section 4: lecture 3 §4 zig-zag) and in 04 (Section 4: lecture 4 validation exercise).
+- **Notebook 01** gained a `save()` helper and now also saves `01_spectrum.png`, `01_kappa_vs_alpha.png` and `01_gmv_weights.png`.
+- **`docs/presentation_notes.md`:** 8 slides with figure, key numbers and a speaker script (about 5 min), likely questions, and the AI usage text (with a placeholder for the teammate).
+- **README rewritten (#15):** overview, notebook guide, how to run, results, limitations, course links, AI usage.
+- **Clean-copy re-run (2026-12-12):** clone plus working-tree changes, with figures deleted first. 105 tests pass; 00–05 run without errors (00: 4 s, 02: 35 s, 05: 36 s, the others ≤ 5 s); all 20 figures are byte-identical. Executed with plain Python (exec of the cells), because nbconvert is not installed.
+
 ## Repository and workflow (decided or pending)
 
 - **Suggested repo name:** `portfolio-regularization`, private.
@@ -279,8 +289,9 @@ def cond_number(Sigma, rho=0.0):
   │   ├── constrained.py   # penalty, log barrier (Newton), KKT check, support polish, cvxpy reference
   │   ├── spectrum.py      # Marchenko–Pastur density/edges, pooled correlation eigenvalues
   │   └── backtest.py  # rolling out-of-sample evaluation (ridge, long-only, LW, 1/n)
-  ├── notebooks/       # 01_data_and_exploration, 02_solvers, 03_sensitivity, 04_backtest, 05_constraints
+  ├── notebooks/       # 00_main (hand-in), 01_data_and_exploration, 02_solvers, 03_sensitivity, 04_backtest, 05_constraints
   ├── figures/         # figures for the slides
+  ├── docs/            # presentation_notes.md (slide outline, speaker notes, AI usage text)
   ├── tests/           # pytest checks (solvers, backtest, synthetic, sensitivity, constrained, spectrum)
   ├── requirements.txt
   └── README.md
@@ -295,7 +306,7 @@ def cond_number(Sigma, rho=0.0):
 3. ~~**`03_sensitivity.ipynb`:** sensitivity of the weights (parametric bootstrap, window shift) and the synthetic oracle.~~ Done.
 4. ~~**`04_backtest.ipynb`:** the rolling out-of-sample backtest.~~ Done, including the BTC variant (#10, section 7).
 5. ~~**Milestone 3 (#20–#22):** exact line search, heavy ball, diagonal preconditioning in notebook 02.~~ Done (merged, PR #31).
-6. ~~**Milestone 4 (#10, #11, #12, #23, #24, #25):** notebook 05, Marchenko–Pastur in 01, BTC in 04.~~ Done (not yet committed).
-7. **Slides:** 6–8 slides plus the AI usage slide (milestone 5: #13, #14, #15, #26).
+6. ~~**Milestone 4 (#10, #11, #12, #23, #24, #25):** notebook 05, Marchenko–Pastur in 01, BTC in 04.~~ Done (merged).
+7. **Milestone 5:** ~~00_main, course links (#26), README (#15), presentation notes, clean re-run~~ done (not yet committed). Remaining: the user builds the deck (#13) from `docs/presentation_notes.md`, the teammate fills in their AI usage (#14), and the team rehearses the talk (#15).
 
 **Effort estimate:** about 22–33 person-hours in total. Compute needs are negligible: 50×50 matrices, and a laptop or Colab is enough with no GPU.
