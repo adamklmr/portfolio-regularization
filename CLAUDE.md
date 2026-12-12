@@ -243,6 +243,26 @@ def cond_number(Sigma, rho=0.0):
 - Figures: `04_oos_vol_vs_alpha.png`, `04_in_sample_trap.png`, `04_test_period.png`, `04_weights_over_time.png`.
 - **Tests:** `tests/test_backtest.py` (16 tests: no look-ahead, drift and turnover by hand, holdings value, costs, metrics, the lecture 5 generator, sensitivity helpers). 45 tests in total.
 
+### Milestone 4 (#10, #11, #12, #23, #24, #25) is done (not yet committed)
+
+- **`src/constrained.py`** (lecture 6–7 convention L = f + v(1ᵀw − 1) − Σuᵢwᵢ, so v = −λ*; works internally with A/s, s = tr(A)/n):
+  - `kkt_check` (#25): lecture 6 procedure; reproduces the lecture 6 exercise (only candidate (e) optimal, v = 4/3, u₁ = 1/3).
+  - `penalty_method` (#23): Q_c = A/s + 2c·11ᵀ; lecture `gradient_descent` (cold 1/n vs warm) and lecture `cg`.
+  - `log_barrier_long_only` (#24): Newton on the budget hyperplane (KKT system with H = A + diag(1/(t w²))), step cut to 0.99 of the boundary + Armijo, t ← 10t until n/t < 1e-9; `support` = w > 1/√t.
+  - `polish_support`: exact GMV on the support (closed form on a sub-matrix) → exact long-only solution; `long_only_cvxpy` for verification (cvxpy 1.9.4 now installed locally).
+- `src/backtest.py`: `long_only_gmv(alpha)`; `src/sensitivity.py`: optional `solver=` hook (default unchanged); `src/spectrum.py`: `mp_edges`, `mp_density`, `correlation_eigenvalues`, `pooled_correlation_eigenvalues`.
+- **Notebook 05 (`05_constraints.ipynb`), same T = 60 window ending 2026-10-30:**
+  - **Penalty (α = 1):** ‖w_c − w*‖ 3.4e-3 → 3.4e-7 for c = 1 → 1e4 (∝ 1/c), v_c → −λ* (relative error = |h|), h < 0 (under-invested). κ(Q_c) 184 → 1.8e6 (∝ c). Steepest descent 708 / 6920 / 69047 steps, none within 100000 for c ≥ 1000; warm start 708 / 6096 / 42958 (on synthetic data warm can be slower: cold start 1/n is feasible). CG 15–19 steps (rank-one penalty = one outlier eigenvalue).
+  - **Barrier (α = 0):** 90 Newton steps over 12 values of t (2–12 each), a few ms; 21 of 45 held, 24 at zero; ‖w_t − w*‖ = 5.9e-8 at t = 1e11; smallest active u ≈ 5.7e-4·s (non-degenerate).
+  - **KKT:** raw barrier, polished and cvxpy all pass (polished stationarity 1e-15, = cvxpy to 1e-16, raw within 3e-8); unconstrained GMV infeasible; 1/n fails stationarity. In-sample vol 4.0% → 5.0% long-only.
+  - **Active set:** 15 of 24 excluded were shorts in the unconstrained GMV; the rest hedging partners (CVX dropped with COP/SLB shorts, XOM kept; NEE/SO pair → DUK). Excluded are not more volatile (26% vs 28% held). Financials and Consumer staples fully excluded on this window. u-cost of 1%: SLB/ADBE/GS ≈ 1.9% variance, UPS/COST ≈ 0.04–0.1%.
+  - **Sensitivity (bootstrap B = 200):** long-only α = 0 mean ‖Δw‖ 0.17 vs ridge 1.05 (6×), ≈ ridge α = 0.1; with ridge 0.17 / 0.13 / 0.063 / 0.017 at α = 0.01 / 0.1 / 1 / 10.
+  - **OOS:** long-only validation curve flat in α; chosen long-only α = 0, T = 120 (val 14.81%) vs ridge α* = 0.22, T = 60 (14.67%). Test: long-only 11.6% vol, 9.7% return, Sharpe 0.85, turnover 0.56, Sharpe after 10 bps 0.80 (T = 60: 12.0%); ridge 12.1% / 6.7% / 0.60 / 1.34 / 0.46; LW 12.0%; 1/n 13.7%; sample GMV 22.5%.
+  - Figures: `05_penalty.png`, `05_barrier_path.png`, `05_long_only_weights.png`, `05_long_only_oos.png`.
+- **Notebook 01, Marchenko–Pastur (#12):** correlation eigenvalues pooled over non-overlapping windows (49 for T = 60, 24 for T = 120). q = 0.75: λ± = 0.018 / 3.48, noise-only κ ≈ 194; 2.4 eigenvalues per window above λ+ (largest ≈ 14); 6% below λ− (22% at T = 120); median observed κ ≈ 1740 at T = 60 (356 at T = 120); full sample κ(corr) = 143, λ_min = 0.11. Laloux σ² = 1 − λ_max/n ≈ 0.68 fits the T = 60 bulk well. Message: bulk = noise, bottom tail = structure (correlated pairs) spread further by noise; ridge lifts exactly that tail. Figure `01_marchenko_pastur.png`.
+- **Notebook 04, BTC (#10, section 7):** `load_returns(include_btc=True)` (cached as `data/returns_..._btc.parquet`, 2994 × 46), median scale, T = 60. BTC vol 65%, mean correlation 0.11. α* = 0.22 again. Test: ridge 12.22% → 12.25% vol (return 6.6% → 7.4%, Sharpe 0.59 → 0.64), LW 12.04% → 12.03%, sample GMV 22.5% → 23.2%. BTC weight mean ≈ 2% (test period 0.7%), ridge short 21% of rebalances, sample GMV −10%…+18% (short 36%). Figure `04_btc.png`.
+- **Tests:** `tests/test_constrained.py` and `tests/test_spectrum.py` (new) + long-only and solver-hook tests in `tests/test_backtest.py`; 105 in total.
+
 ## Repository and workflow (decided or pending)
 
 - **Suggested repo name:** `portfolio-regularization`, private.
@@ -255,11 +275,13 @@ def cond_number(Sigma, rho=0.0):
   │   ├── solvers.py   # closed form, KKT system, projected gradient (+ exact line search, preconditioning), heavy ball, CG
   │   ├── course_reference.py  # lecture functions, verbatim, for cross-checks
   │   ├── synthetic.py     # lecture 5 factor model (exact) + heterogeneous variant
-  │   ├── sensitivity.py   # bootstrap, window shift, synthetic oracle
-  │   └── backtest.py  # rolling out-of-sample evaluation
-  ├── notebooks/       # 01_data_and_exploration, 02_solvers, 03_sensitivity, 04_backtest
+  │   ├── sensitivity.py   # bootstrap, window shift, synthetic oracle (optional solver hook)
+  │   ├── constrained.py   # penalty, log barrier (Newton), KKT check, support polish, cvxpy reference
+  │   ├── spectrum.py      # Marchenko–Pastur density/edges, pooled correlation eigenvalues
+  │   └── backtest.py  # rolling out-of-sample evaluation (ridge, long-only, LW, 1/n)
+  ├── notebooks/       # 01_data_and_exploration, 02_solvers, 03_sensitivity, 04_backtest, 05_constraints
   ├── figures/         # figures for the slides
-  ├── tests/           # pytest checks (solvers, backtest, synthetic, sensitivity)
+  ├── tests/           # pytest checks (solvers, backtest, synthetic, sensitivity, constrained, spectrum)
   ├── requirements.txt
   └── README.md
   ```
@@ -271,10 +293,9 @@ def cond_number(Sigma, rho=0.0):
 1. ~~Create the repo and move the helper functions into `src/`, adding `load_returns()`.~~ Done.
 2. ~~**`02_solvers.ipynb`:** closed form, KKT, projected gradient, CG; agreement; iterations vs κ; multiplier.~~ Done.
 3. ~~**`03_sensitivity.ipynb`:** sensitivity of the weights (parametric bootstrap, window shift) and the synthetic oracle.~~ Done.
-4. ~~**`04_backtest.ipynb`:** the rolling out-of-sample backtest.~~ Done. The BTC variant is still open (#10).
-5. ~~**Milestone 3 (#20–#22):** exact line search, heavy ball, diagonal preconditioning in notebook 02.~~ Done (not yet committed).
-6. **Slides:** 6–8 slides plus the AI usage slide.
-
-Possible extensions: long-only constraint, Marchenko–Pastur comparison of the eigenvalue spectrum, and the BTC side experiment.
+4. ~~**`04_backtest.ipynb`:** the rolling out-of-sample backtest.~~ Done, including the BTC variant (#10, section 7).
+5. ~~**Milestone 3 (#20–#22):** exact line search, heavy ball, diagonal preconditioning in notebook 02.~~ Done (merged, PR #31).
+6. ~~**Milestone 4 (#10, #11, #12, #23, #24, #25):** notebook 05, Marchenko–Pastur in 01, BTC in 04.~~ Done (not yet committed).
+7. **Slides:** 6–8 slides plus the AI usage slide (milestone 5: #13, #14, #15, #26).
 
 **Effort estimate:** about 22–33 person-hours in total. Compute needs are negligible: 50×50 matrices, and a laptop or Colab is enough with no GPU.

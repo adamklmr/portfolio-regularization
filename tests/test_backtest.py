@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.backtest import (apply_costs, equal_weight, ledoit_wolf_gmv, max_drawdown, performance,
-                          rebalance_positions, ridge_gmv, run_backtest)
+from src.backtest import (apply_costs, equal_weight, ledoit_wolf_gmv, long_only_gmv, max_drawdown,
+                          performance, rebalance_positions, ridge_gmv, run_backtest)
 from src.sensitivity import iid_bootstrap_rank, parametric_bootstrap, synthetic_oracle, weight_stats
 from src.solvers import sample_cov
 from src.synthetic import heterogeneous_model, lecture5_synthetic
@@ -22,7 +22,8 @@ def test_rebalance_positions():
     assert rebalance_positions(100, 30, 21) == [30, 51, 72, 93]
 
 
-@pytest.mark.parametrize("rule", [ridge_gmv(0.0), ridge_gmv(1.0), ledoit_wolf_gmv(), equal_weight()])
+@pytest.mark.parametrize("rule", [ridge_gmv(0.0), ridge_gmv(1.0), ledoit_wolf_gmv(), equal_weight(),
+                                  long_only_gmv(0.0)])
 def test_no_look_ahead(rule):
     returns = make_returns()
     T, step = 40, 21
@@ -127,3 +128,20 @@ def test_parametric_bootstrap_shapes_and_budget():
     np.testing.assert_allclose(W.sum(axis=2), 1.0)
     stats = weight_stats(W[:, 0], W[:, 0].mean(axis=0))
     assert stats["dw"].shape == (5,)
+
+
+def test_long_only_rule_is_feasible():
+    returns = make_returns()
+    res = run_backtest(returns, long_only_gmv(0.1), T=40, step=21)
+    W = res.weights.to_numpy()
+    np.testing.assert_allclose(W.sum(axis=1), 1.0, atol=1e-12)
+    assert (W > 0).all()                        # barrier iterates stay strictly positive
+
+
+def test_sensitivity_solver_hook_default_unchanged():
+    S = sample_cov(make_returns(n_days=120).to_numpy())
+    alphas = [0.0, 1.0]
+    default = parametric_bootstrap(S, 60, alphas, n_boot=5)
+    explicit = parametric_bootstrap(S, 60, alphas, n_boot=5,
+                                    solver=lambda S_b, rho: __import__("src.solvers", fromlist=["x"]).gmv_weights(S_b, rho)[0])
+    np.testing.assert_array_equal(default, explicit)
