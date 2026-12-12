@@ -1,10 +1,11 @@
 """Reference implementations copied verbatim from the course notebooks (../class/*.ipynb).
 
-They are used only to cross-check our own solvers (issues #17, #19, #27), so the notebooks
+They are used only to cross-check our own solvers (issues #17, #19, #20, #21, #27), so the notebooks
 and tests run without the lecture files. Conventions are the lectures', not ours:
 
 - `cg` minimizes ½xᵀQx + cᵀx (so Qx = −c),
-- `budget_portfolio` uses L = f + v·h, so its multiplier is v = −λ* in our convention.
+- `budget_portfolio` uses L = f + v·h, so its multiplier is v = −λ* in our convention,
+- `heavy_ball` minimizes ½xᵀQx (minimum at 0); `tuned` assumes μ = 1, L = κ.
 """
 import numpy as np
 
@@ -70,3 +71,19 @@ def steps_to(path, x_star, tol=1e-6):                            # steps until |
     # Lectures 4 and 5 (04.ipynb, 05.ipynb)
     reached = np.linalg.norm(path - x_star, axis=1) < tol*np.linalg.norm(x_star)
     return int(np.argmax(reached)) if reached.any() else None
+
+
+def heavy_ball(Q, x0, eta, beta, n_steps):                  # beta = 0: plain gradient descent
+    # Lecture 3 (03.ipynb, section 5: momentum)
+    x, x_prev = np.array(x0, float), np.array(x0, float)    # x_{-1} = x_0, i.e. v_0 = 0
+    path = [x.copy()]
+    for _ in range(n_steps):
+        x, x_prev = x - eta*(Q@x) + beta*(x - x_prev), x
+        path.append(x.copy())
+    return np.array(path)
+
+
+def tuned(kappa):                                           # mu = 1, L = kappa: best gradient step, ideal heavy-ball step and inertia
+    # Lecture 3 (03.ipynb, section 5: the speed-up and the choice of eta, beta)
+    mu, L = 1., float(kappa)
+    return 2/(mu + L), 4/(np.sqrt(L) + np.sqrt(mu))**2, ((np.sqrt(kappa) - 1)/(np.sqrt(kappa) + 1))**2
