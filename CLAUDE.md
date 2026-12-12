@@ -205,6 +205,14 @@ def cond_number(Sigma, rho=0.0):
 - **Tests:** `tests/test_solvers.py` (29 tests: gradient check, solver agreement, lecture cross-check, shadow price, stopping rule) on a synthetic factor-model covariance and on the real window. Run with `python -m pytest -q` from the repo root (`pytest.ini` sets `pythonpath = .`).
 - **Lecture 5 control experiment (#18, section 8):** `src/synthetic.py` reproduces the lecture data exactly (seed 0, n = 100, T = 60, rank 59). Lecture steepest descent takes 28387 / 2844 / 289 / 33 steps and lecture CG 37 / 36 / 31 / 14 at ρ = 1e-4 / 1e-3 / 1e-2 / 1e-1 (κ = 4.3e3 / 4.4e2 / 44 / 5.3), so steepest descent needs about 6κ steps. Our GMV PGD takes only 429 / 393 / 217 / 44 steps. The reason: Σ̂ has a 41-dimensional null space with eigenvalue exactly ρ, and from w0 = 1/n the error has no component in its part inside 1⊥. CG ≤ ~40 because Q has at most T distinct eigenvalues.
 
+- **Milestone 3 (#20, #21, #22), section 9 of notebook 02:**
+  - `src/solvers.py`: `projected_gradient(step="exact" | float | None, precondition=False)`, `heavy_ball` (tuned η, β from `heavy_ball_params`, μ and L on the constraint subspace), `precondition_diagonal`. `restricted_eigenvalues`, `budget_subspace_basis` and `project_budget` take an optional normal vector `a` (pᵀy = 1 after scaling). All share one core loop `_descent`; the default PGD path is bit-identical to before.
+  - Key identity: e = w − w* follows the unconstrained lecture iteration on ΠQΠ (Π = I − 11ᵀ/n). Tests compare our exact-line-search and heavy-ball paths step by step with `course.gradient_descent` and `course.heavy_ball` (lecture 3 `heavy_ball` and `tuned` were copied into `course_reference.py`).
+  - **Exact line search:** about 2× fewer steps than 1/L for α ≤ 1 (30526 → 14782 at α = 0, residual rule), still ∝ κ. The best fixed step 2/(μ+L) matches it by the course rule (15553 vs 15418) but needs the spectrum.
+  - **Heavy ball (tuned):** 642 / 319 / 111 / 34 / 12 steps (residual rule) at α = 0 / 0.01 / 0.1 / 1 / 10, about 1.4× above the √κ reference, and about 9× more than CG. The residual first rises about 10× (not a descent method). η* = 3.27/L > 2/L, so β = 0 diverges at η*; everything from 1.5η* diverges; β = 0.9 gives about 340 steps for every stable η, and β = 0.99 about 3400.
+  - **Diagonal preconditioning** (correlation matrix at ρ = 0): κ on the subspace 2615 → 1290 at α = 0 (full space 2775 → 1948). Iterations (course rule) fall only 1.4× (PGD 32769 → 22964, heavy ball 453 → 314) and not at all for α ≥ 0.1. The full-sample correlation matrix has κ ≈ 143, so the ill-conditioning is estimation noise, not scale (vols 16–56%); only ridge fixes it.
+  - Figures: `02_iterations_vs_kappa.png` (now also exact line search and heavy ball), `02_momentum_curves.png`, `02_preconditioning.png`. Tests: 81 in total (36 new).
+
 ### Notebook `notebooks/03_sensitivity.ipynb` is done (#7, #18 oracle part)
 
 - Same window as 02 (T = 60 ending 2026-10-30). Computation in `src/sensitivity.py` (`parametric_bootstrap`, `window_shift`, `iid_bootstrap_rank`, `weight_stats`, `synthetic_oracle`).
@@ -244,7 +252,7 @@ def cond_number(Sigma, rho=0.0):
   ├── data/            # cached prices / returns Parquet (small, commit it)
   ├── src/
   │   ├── data.py      # download, cleaning, load_returns()
-  │   ├── solvers.py   # closed form, KKT system, projected gradient, CG
+  │   ├── solvers.py   # closed form, KKT system, projected gradient (+ exact line search, preconditioning), heavy ball, CG
   │   ├── course_reference.py  # lecture functions, verbatim, for cross-checks
   │   ├── synthetic.py     # lecture 5 factor model (exact) + heterogeneous variant
   │   ├── sensitivity.py   # bootstrap, window shift, synthetic oracle
@@ -264,7 +272,8 @@ def cond_number(Sigma, rho=0.0):
 2. ~~**`02_solvers.ipynb`:** closed form, KKT, projected gradient, CG; agreement; iterations vs κ; multiplier.~~ Done.
 3. ~~**`03_sensitivity.ipynb`:** sensitivity of the weights (parametric bootstrap, window shift) and the synthetic oracle.~~ Done.
 4. ~~**`04_backtest.ipynb`:** the rolling out-of-sample backtest.~~ Done. The BTC variant is still open (#10).
-5. **Slides:** 6–8 slides plus the AI usage slide.
+5. ~~**Milestone 3 (#20–#22):** exact line search, heavy ball, diagonal preconditioning in notebook 02.~~ Done (not yet committed).
+6. **Slides:** 6–8 slides plus the AI usage slide.
 
 Possible extensions: long-only constraint, Marchenko–Pastur comparison of the eigenvalue spectrum, and the BTC side experiment.
 

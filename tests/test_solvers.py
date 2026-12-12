@@ -1,4 +1,4 @@
-"""Checks of the GMV solvers (issues #17, #19, #27).
+"""Checks of the GMV solvers (issues #17, #19, #20, #21, #22, #27).
 
 Run from the repo root:  python -m pytest -q
 """
@@ -7,7 +7,8 @@ import pytest
 
 from src import course_reference as course
 from src.data import DATA_DIR, estimation_window, load_returns, returns_path
-from src.solvers import (conjugate_gradient, gmv_kkt, gmv_weights, projected_gradient, regularize,
+from src.solvers import (conjugate_gradient, gmv_kkt, gmv_weights, heavy_ball, heavy_ball_params,
+                         precondition_diagonal, projected_gradient, regularize, restricted_eigenvalues,
                          rho_from_alpha, sample_cov, steps_to_relative)
 
 
@@ -118,3 +119,90 @@ def test_steps_to_relative_matches_course_steps_to(Sigma):
 
 def test_steps_to_relative_never_reached():
     assert steps_to_relative([1.0, 0.5, 0.4], np.ones(4), tol=1e-6) is None
+
+
+# ---------------------------------------------------------------- #20 #21 #22 solver extras
+
+def budget_projector(n):
+    # Π = I − 11ᵀ/n: orthogonal projector onto 1⊥
+    return np.eye(n) - np.ones((n, n)) / n
+
+
+@pytest.mark.parametrize("alpha", ALPHAS)
+@pytest.mark.parametrize("method", ["exact", "heavy_ball", "precond_pgd", "precond_hb"])
+def test_new_solvers_reach_closed_form(Sigma, alpha, method):
+    rho = rho_from_alpha(Sigma, alpha)
+    w_cf, lam_cf = gmv_weights(Sigma, rho)
+    res = {"exact": lambda: projected_gradient(Sigma, rho, tol=1e-10, step="exact"),
+           "heavy_ball": lambda: heavy_ball(Sigma, rho, tol=1e-10),
+           "precond_pgd": lambda: projected_gradient(Sigma, rho, tol=1e-10, precondition=True),
+           "precond_hb": lambda: heavy_ball(Sigma, rho, tol=1e-10, precondition=True)}[method]()
+    assert res.converged
+    assert np.allclose(res.w, w_cf, atol=1e-6)
+    assert res.lam == pytest.approx(lam_cf, rel=1e-8)
+    assert res.w.sum() == pytest.approx(1.0, abs=1e-12)
+
+
+def test_exact_line_search_matches_lecture_on_projected_matrix(Sigma):
+    # error e = w − w* follows the lecture's unconstrained steepest descent on ΠAΠ (Π A w* = λΠ1 = 0)
+    rho = rho_from_alpha(Sigma, 0.1)
+    A = regularize(Sigma, rho)
+    n = A.shape[0]
+    w_star, _ = gmv_weights(Sigma, rho)
+    Pi = budget_projector(n)
+    k = 50
+    ours = projected_gradient(Sigma, rho, step="exact", tol=0.0, max_iter=k, w_ref=w_star)
+    path = course.gradient_descent(Pi @ A @ Pi, np.zeros(n), np.full(n, 1 / n) - w_star, n_steps=k)
+    assert len(path) == k + 1
+    assert np.allclose(ours.errors, np.linalg.norm(path, axis=1), rtol=1e-8, atol=1e-14)
+
+
+def test_heavy_ball_matches_lecture_on_projected_matrix(Sigma):
+    rho = rho_from_alpha(Sigma, 0.1)
+    A = regularize(Sigma, rho)
+    n = A.shape[0]
+    w_star, _ = gmv_weights(Sigma, rho)
+    ev = restricted_eigenvalues(A)
+    eta, beta = heavy_ball_params(ev[0], ev[-1])
+    k = 100
+    ours = heavy_ball(Sigma, rho, tol=0.0, max_iter=k, w_ref=w_star)
+    path = course.heavy_ball(budget_projector(n) @ A @ budget_projector(n), np.full(n, 1 / n) - w_star, eta, beta, k)
+    assert np.allclose(ours.errors, np.linalg.norm(path, axis=1), rtol=1e-8, atol=1e-14)
+
+
+@pytest.mark.parametrize("kappa", [10, 100, 1000])
+def test_heavy_ball_params_match_lecture_tuned(kappa):
+    _, eta, beta = course.tuned(kappa)
+    assert heavy_ball_params(1.0, float(kappa)) == pytest.approx((eta, beta), rel=1e-14)
+
+
+def test_heavy_ball_diverging_step_stops():
+    S = synthetic_cov()
+    ev = restricted_eigenvalues(S)
+    res = heavy_ball(S, 0.0, eta=3 / ev[-1], beta=0.0)       # η > 2/L: plain gradient step diverges
+    assert not res.converged and res.iterations < 1000
+
+
+def test_unknown_step_rule_raises():
+    with pytest.raises(ValueError):
+        projected_gradient(synthetic_cov(), 0.0, step="armijo")
+
+
+def test_precondition_gives_correlation_matrix(Sigma):
+    Q, p = precondition_diagonal(Sigma)
+    sd = np.sqrt(np.diag(Sigma))
+    assert np.allclose(np.diag(Q), 1.0)
+    assert np.allclose(Q, Sigma / np.outer(sd, sd), rtol=1e-12)
+    assert np.allclose(p, 1 / sd)
+    # restricted spectrum on p⊥ lies inside the full spectrum (interlacing)
+    ev, ev_r = np.linalg.eigvalsh(Q), restricted_eigenvalues(Q, p)
+    assert ev[0] - 1e-12 <= ev_r[0] and ev_r[-1] <= ev[-1] + 1e-12
+
+
+def test_iteration_ordering_on_real_window():
+    S = real_cov()
+    rho = 0.0
+    pgd = projected_gradient(S, rho).iterations
+    assert projected_gradient(S, rho, step="exact").iterations < pgd
+    assert 10 * heavy_ball(S, rho).iterations < pgd
+    assert conjugate_gradient(S, rho).iterations < heavy_ball(S, rho).iterations
