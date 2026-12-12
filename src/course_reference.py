@@ -20,6 +20,19 @@ def grad(f, x, h=1e-5):
     return g
 
 
+def gradient_descent(Q, c, x0, step=None, n_steps=1000):         # f = 1/2 x'Qx + c'x;  step=None: exact line search
+    # Lectures 4 and 5 (04.ipynb, 05.ipynb)
+    x = np.array(x0, dtype=float)
+    path = [x.copy()]
+    for _ in range(n_steps):
+        g = Q@x + c                                              # gradient
+        if np.linalg.norm(g) < 1e-9: break
+        alpha = step if step is not None else (g@g) / (g@Q@g)   # exact line search on a quadratic
+        x = x - alpha*g
+        path.append(x.copy())
+    return np.array(path)
+
+
 def cg(Q, c, x0, n_steps=1000, tol=1e-9, return_directions=False):                       # conjugate gradient: minimizes 1/2 x'Qx + c'x, returns the path
     # Lecture 5 (05.ipynb, section 1: conjugate gradient method)
     x = np.array(x0, dtype=float)
