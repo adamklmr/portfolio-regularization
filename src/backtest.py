@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 from sklearn.covariance import LedoitWolf
 
+from .constrained import log_barrier_long_only
 from .solvers import gmv_weights, rho_from_alpha, sample_cov
 
 TRADING_DAYS = 252
@@ -28,6 +29,15 @@ def ridge_gmv(alpha, scale="mean"):
         S = sample_cov(window)
         return gmv_weights(S, rho_from_alpha(S, alpha, scale))[0]
     rule.__name__ = f"ridge_gmv(alpha={alpha:g})"
+    return rule
+
+
+def long_only_gmv(alpha=0.0, scale="mean"):
+    """Long-only GMV (w ≥ 0) with optional ridge, solved by the log-barrier method (notebook 05)."""
+    def rule(window):
+        S = sample_cov(window)
+        return log_barrier_long_only(S, rho_from_alpha(S, alpha, scale), record_path=False).w
+    rule.__name__ = f"long_only_gmv(alpha={alpha:g})"
     return rule
 
 

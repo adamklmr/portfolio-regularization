@@ -12,8 +12,14 @@ import pandas as pd
 from .solvers import gmv_weights, rho_from_alpha, sample_cov
 
 
-def _weights_for_alphas(S, alphas, scale):
-    return np.array([gmv_weights(S, rho_from_alpha(S, a, scale))[0] for a in alphas])
+def _gmv(S, rho):
+    return gmv_weights(S, rho)[0]
+
+
+def _weights_for_alphas(S, alphas, scale, solver=None):
+    # solver(S, rho) -> w; default: ridge GMV (closed form). Notebook 05 passes the long-only solver.
+    solver = solver or _gmv
+    return np.array([solver(S, rho_from_alpha(S, a, scale)) for a in alphas])
 
 
 def weight_stats(W, w_ref):
@@ -25,11 +31,12 @@ def weight_stats(W, w_ref):
     }
 
 
-def parametric_bootstrap(Sigma_hat, T, alphas, n_boot=200, seed=0, scale="mean"):
+def parametric_bootstrap(Sigma_hat, T, alphas, n_boot=200, seed=0, scale="mean", solver=None):
     """Weights from n_boot re-estimated covariances. Returns an array (n_boot, len(alphas), n).
 
     Each replication draws T returns from N(0, Σ̂), estimates S_b and solves the ridge GMV with
-    ρ = α · s(S_b) (the scale is re-estimated too, as it would be in practice).
+    ρ = α · s(S_b) (the scale is re-estimated too, as it would be in practice). `solver(S, rho) -> w`
+    replaces the ridge GMV (e.g. the long-only barrier solver).
     """
     rng = np.random.default_rng(seed)
     n = Sigma_hat.shape[0]
@@ -38,18 +45,18 @@ def parametric_bootstrap(Sigma_hat, T, alphas, n_boot=200, seed=0, scale="mean")
     W = np.empty((n_boot, len(alphas), n))
     for b in range(n_boot):
         X = rng.normal(size=(T, n)) @ root.T
-        W[b] = _weights_for_alphas(sample_cov(X), alphas, scale)
+        W[b] = _weights_for_alphas(sample_cov(X), alphas, scale, solver)
     return W
 
 
-def window_shift(returns, T, end, alphas, shifts=range(1, 21), scale="mean"):
+def window_shift(returns, T, end, alphas, shifts=range(1, 21), scale="mean", solver=None):
     """Weights on the base window (T days up to `end`) and on windows shifted back by `shifts` days.
 
     Returns (w_base (len(alphas), n), W_shifted (len(shifts), len(alphas), n)).
     """
     R = returns.loc[:end].to_numpy()
-    base = _weights_for_alphas(sample_cov(R[-T:]), alphas, scale)
-    shifted = np.array([_weights_for_alphas(sample_cov(R[-T - k:-k]), alphas, scale) for k in shifts])
+    base = _weights_for_alphas(sample_cov(R[-T:]), alphas, scale, solver)
+    shifted = np.array([_weights_for_alphas(sample_cov(R[-T - k:-k]), alphas, scale, solver) for k in shifts])
     return base, shifted
 
 
