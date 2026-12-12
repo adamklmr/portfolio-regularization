@@ -8,3 +8,4 @@ yfinance>=0.2.40    # only needed to re-download prices
 cvxpy>=1.4          # optional: verification / long-only extension
 jupyter
 nbstripout
+pytest              # tests/

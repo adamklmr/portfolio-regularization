@@ -1,0 +1,59 @@
+"""Reference implementations copied verbatim from the course notebooks (../class/*.ipynb).
+
+They are used only to cross-check our own solvers (issues #17, #19, #27), so the notebooks
+and tests run without the lecture files. Conventions are the lectures', not ours:
+
+- `cg` minimizes ½xᵀQx + cᵀx (so Qx = −c),
+- `budget_portfolio` uses L = f + v·h, so its multiplier is v = −λ* in our convention.
+"""
+import numpy as np
+
+
+def grad(f, x, h=1e-5):
+    '''Numeric gradient of f at x (central differences).'''
+    # Lecture 1 (01.ipynb, section 1: numerical differentiation)
+    x = np.asarray(x, dtype=float)
+    g = np.zeros_like(x)
+    for i in range(len(x)):
+        dx = np.zeros_like(x); dx[i] = h
+        g[i] = (f(x+dx) - f(x-dx)) / (2*h)
+    return g
+
+
+def cg(Q, c, x0, n_steps=1000, tol=1e-9, return_directions=False):                       # conjugate gradient: minimizes 1/2 x'Qx + c'x, returns the path
+    # Lecture 5 (05.ipynb, section 1: conjugate gradient method)
+    x = np.array(x0, dtype=float)
+    r = -c - Q@x                                                # residual = -gradient
+    p = r.copy()                                                # search direction
+    path = [x.copy()]
+    directions = [r.copy()]
+    for _ in range(n_steps):
+        if np.linalg.norm(r) < tol: break
+        Qp = Q@p
+        alpha = (r@r) / (p@Qp)
+        x = x + alpha*p
+        r_new = r - alpha*Qp
+        p = r_new + (r_new@r_new)/(r@r)*p
+        r = r_new
+        path.append(x.copy())
+        if return_directions:
+          directions.append(p.copy())
+
+    if return_directions:
+      return np.array(path), np.array(directions)
+    else:
+      return np.array(path)
+
+
+def budget_portfolio(Sigma, mu, gamma, b=1.):                   # solves the linear system for (w, v); budget sum(w) = b
+    # Lecture 5 (05.ipynb, section 2: portfolio with budget)
+    n = len(mu)
+    K = np.block([[Sigma, np.ones((n, 1))], [np.ones((1, n)), np.zeros((1, 1))]])
+    solution = np.linalg.solve(K, np.r_[gamma*mu, b])
+    return solution[:n], solution[n]
+
+
+def steps_to(path, x_star, tol=1e-6):                            # steps until |x - x*| < tol |x*|  (None = never)
+    # Lectures 4 and 5 (04.ipynb, 05.ipynb)
+    reached = np.linalg.norm(path - x_star, axis=1) < tol*np.linalg.norm(x_star)
+    return int(np.argmax(reached)) if reached.any() else None
